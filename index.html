@@ -1,136 +1,465 @@
-import py_compile
-import shutil
+<!DOCTYPE html>
+<html lang="ku" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🎰 سڵۆت مەشین</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: linear-gradient(135deg, #1a0033 0%, #2d0052 50%, #000 100%);
+  min-height: 100vh;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; padding: 10px; overflow-x: hidden; user-select: none;
+}
+.game {
+  width: 100%; max-width: 520px;
+  background: linear-gradient(180deg, #2a0845 0%, #14002a 100%);
+  border-radius: 20px; padding: 16px;
+  box-shadow: 0 20px 60px rgba(255, 0, 128, 0.4), inset 0 0 60px rgba(120, 0, 200, 0.2);
+  border: 2px solid rgba(255, 215, 0, 0.3);
+}
+.title {
+  text-align: center; font-size: 22px; font-weight: bold;
+  background: linear-gradient(90deg, #ffd700, #ff6b9d, #ffd700);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: 0 0 20px rgba(255, 215, 0, 0.4);
+  margin-bottom: 12px; letter-spacing: 2px;
+}
+.topbar { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.stat {
+  flex: 1; background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 215, 0, 0.3);
+  border-radius: 10px; padding: 8px 10px; text-align: center;
+}
+.stat-label { font-size: 10px; color: #aaa; text-transform: uppercase; letter-spacing: 1px; }
+.stat-value { font-size: 16px; font-weight: bold; color: #ffd700; margin-top: 2px; }
+.stat-value.win { color: #00ff88; }
+.machine {
+  position: relative;
+  background: linear-gradient(180deg, #4a1a6b 0%, #2a0845 100%);
+  border: 3px solid #ffd700; border-radius: 14px;
+  padding: 8px; margin-bottom: 12px; overflow: hidden;
+  box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+}
+.reels {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+  background: #000; border-radius: 8px; padding: 4px;
+}
+.reel {
+  position: relative; height: 180px; overflow: hidden;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #1a0033 0%, #0a0018 50%, #1a0033 100%);
+}
+.reel-strip {
+  position: absolute; top: 0; left: 0; right: 0;
+  display: flex; flex-direction: column;
+}
+.symbol {
+  height: 60px; display: flex; align-items: center; justify-content: center;
+  font-size: 42px; line-height: 1; flex-shrink: 0;
+}
+.symbol.wild { animation: wildGlow 1.2s infinite alternate; }
+@keyframes wildGlow {
+  from { filter: drop-shadow(0 0 4px #ffd700); }
+  to { filter: drop-shadow(0 0 15px #ff00ff); }
+}
+.symbol.win {
+  border-radius: 8px;
+  animation: winPulse 0.6s infinite alternate;
+}
+@keyframes winPulse {
+  from { box-shadow: 0 0 10px rgba(0,255,136,0.6), inset 0 0 10px rgba(0,255,136,0.2); }
+  to { box-shadow: 0 0 25px rgba(0,255,136,1), inset 0 0 25px rgba(0,255,136,0.6); }
+}
+.reel::before, .reel::after {
+  content: ''; position: absolute; left: 0; right: 0;
+  height: 25px; z-index: 2; pointer-events: none;
+}
+.reel::before { top: 0; background: linear-gradient(180deg, #000 0%, transparent 100%); }
+.reel::after { bottom: 0; background: linear-gradient(0deg, #000 0%, transparent 100%); }
+.paylines-info {
+  position: absolute; bottom: 4px; left: 8px;
+  font-size: 10px; color: rgba(255,215,0,0.6); z-index: 3;
+}
+.controls { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+.bet-control {
+  display: flex; align-items: center; gap: 6px;
+  background: rgba(0,0,0,0.5);
+  border: 1px solid rgba(255,215,0,0.3);
+  border-radius: 10px; padding: 6px;
+}
+.bet-btn {
+  width: 32px; height: 32px; border-radius: 8px; border: none;
+  background: linear-gradient(180deg, #ffd700, #b8860b);
+  color: #000; font-size: 18px; font-weight: bold;
+  cursor: pointer; font-family: inherit;
+}
+.bet-btn:active { transform: scale(0.9); }
+.bet-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.bet-value {
+  min-width: 45px; text-align: center;
+  font-weight: bold; color: #ffd700; font-size: 15px;
+}
+.spin-btn {
+  flex: 1; height: 52px; border-radius: 12px; border: none;
+  background: linear-gradient(180deg, #ff6b9d 0%, #c9186e 100%);
+  color: #fff; font-size: 20px; font-weight: bold;
+  cursor: pointer; font-family: inherit;
+  box-shadow: 0 6px 0 #8a0f47, 0 10px 20px rgba(0,0,0,0.4);
+  letter-spacing: 2px; transition: all 0.1s;
+}
+.spin-btn:active { transform: translateY(3px); box-shadow: 0 3px 0 #8a0f47; }
+.spin-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: translateY(3px); box-shadow: 0 3px 0 #8a0f47; }
+.win-popup {
+  position: fixed; top: 50%; left: 50%;
+  transform: translate(-50%, -50%) scale(0);
+  background: linear-gradient(135deg, #ffd700, #ff6b9d);
+  color: #000; padding: 24px 40px; border-radius: 20px;
+  font-size: 28px; font-weight: bold; z-index: 100;
+  box-shadow: 0 0 60px rgba(255, 215, 0, 0.8);
+  transition: transform 0.3s cubic-bezier(0.5, 1.8, 0.5, 1);
+  text-align: center;
+}
+.win-popup.show { transform: translate(-50%, -50%) scale(1); }
+.paytable-btn {
+  width: 100%; padding: 10px;
+  background: rgba(255,215,0,0.1);
+  border: 1px solid rgba(255,215,0,0.3);
+  border-radius: 10px; color: #ffd700;
+  font-family: inherit; font-size: 13px; cursor: pointer;
+}
+.paytable-modal {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.9);
+  z-index: 200; display: none; align-items: center; justify-content: center;
+  padding: 20px; overflow-y: auto;
+}
+.paytable-modal.show { display: flex; }
+.paytable-content {
+  background: linear-gradient(180deg, #2a0845, #14002a);
+  border: 2px solid #ffd700; border-radius: 16px;
+  padding: 20px; max-width: 400px; width: 100%;
+  max-height: 85vh; overflow-y: auto;
+}
+.paytable-content h2 { color: #ffd700; text-align: center; margin-bottom: 12px; }
+.paytable-row {
+  display: flex; justify-content: space-between;
+  padding: 6px 0; border-bottom: 1px solid rgba(255,215,0,0.1);
+  font-size: 14px;
+}
+.close-btn {
+  width: 100%; padding: 12px; margin-top: 12px;
+  background: #c9186e; border: none; border-radius: 10px;
+  color: #fff; font-family: inherit; font-size: 16px;
+  font-weight: bold; cursor: pointer;
+}
+</style>
+</head>
+<body>
+<div class="game">
+  <div class="title">🎰 سڵۆت مەشین</div>
+  <div class="topbar">
+    <div class="stat"><div class="stat-label">باڵانس</div><div class="stat-value" id="balance">1000</div></div>
+    <div class="stat"><div class="stat-label">شرت</div><div class="stat-value" id="betDisplay">9</div></div>
+    <div class="stat"><div class="stat-label">بردنەوە</div><div class="stat-value win" id="lastWin">0</div></div>
+  </div>
+  <div class="machine">
+    <div class="reels" id="reels"></div>
+    <div class="paylines-info">9 پەیڵاین</div>
+  </div>
+  <div class="controls">
+    <div class="bet-control">
+      <button class="bet-btn" id="betMinus">−</button>
+      <div class="bet-value" id="betValue">9</div>
+      <button class="bet-btn" id="betPlus">+</button>
+    </div>
+    <button class="spin-btn" id="spinBtn">SPIN</button>
+  </div>
+  <button class="paytable-btn" id="paytableBtn">📋 خشتەی پارەدان</button>
+</div>
+<div class="win-popup" id="winPopup"></div>
+<div class="paytable-modal" id="paytableModal">
+  <div class="paytable-content">
+    <h2>💎 خشتەی پارەدان</h2>
+    <p style="text-align:center;color:#aaa;font-size:12px;margin-bottom:12px;">3 یەکگرتوو / 4 / 5 (× شرت بۆ هەر پەیڵاین)</p>
+    <div id="paytableList"></div>
+    <button class="close-btn" id="closePaytable">داخستن</button>
+  </div>
+</div>
+<script>
+const SYMBOLS = {
+  coin:    { emoji: '🪙', weight: 20, base: 1,   name: 'سکە' },
+  star:    { emoji: '⭐', weight: 15, base: 3,   name: 'ئەستێرە' },
+  cherry:  { emoji: '🍒', weight: 15, base: 5,   name: 'گێلاس' },
+  orange:  { emoji: '🍊', weight: 12, base: 10,  name: 'پرتەقاڵ' },
+  lemon:   { emoji: '🍋', weight: 12, base: 15,  name: 'لیمۆ' },
+  melon:   { emoji: '🍉', weight: 10, base: 25,  name: 'شەمزە' },
+  grapes:  { emoji: '🍇', weight: 8,  base: 50,  name: 'ترێ' },
+  bell:    { emoji: '🔔', weight: 5,  base: 100, name: 'زاڕ' },
+  diamond: { emoji: '💎', weight: 2,  base: 200, name: 'ئەڵماس' },
+  seven:   { emoji: '7️⃣', weight: 1,  base: 500, name: 'حەوت' },
+  wild:    { emoji: '🃏', weight: 2,  base: 0,   name: 'وایڵد', wild: true },
+};
+const PAYLINES = [
+  [1, 1, 1, 1, 1],
+  [0, 0, 0, 0, 0],
+  [2, 2, 2, 2, 2],
+  [0, 1, 2, 1, 0],
+  [2, 1, 0, 1, 2],
+  [0, 0, 1, 2, 2],
+  [2, 2, 1, 0, 0],
+  [1, 0, 0, 0, 1],
+  [1, 2, 2, 2, 1],
+];
+const MULTIPLIERS = { 3: 1, 4: 4, 5: 20 };
+const REELS = 5, ROWS = 3, SYMBOL_HEIGHT = 60;
+const SPIN_DURATION = 1200;
+const LINES = PAYLINES.length;
 
-TARGET = "fast_http_bot.py"
-BACKUP = "fast_http_bot_before_polish.py"
+let balance = parseInt(localStorage.getItem('slot_balance')) || 1000;
+let bet = parseInt(localStorage.getItem('slot_bet')) || 9;
+let spinning = false;
+let grid = [];
+let audioCtx = null;
 
-with open(TARGET, "r", encoding="utf-8-sig") as f:
-    src = f.read()
+function initAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {}
+  }
+}
+function playTone(freq, duration, type = 'sine', volume = 0.1) {
+  if (!audioCtx) return;
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type; osc.frequency.value = freq;
+    gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + duration);
+  } catch(e) {}
+}
+function playSpinSound() {
+  for (let i = 0; i < 8; i++) setTimeout(() => playTone(800 - i * 50, 0.05, 'square', 0.03), i * 80);
+}
+function playReelStop() { playTone(400, 0.08, 'triangle', 0.08); }
+function playWin(amount) {
+  if (amount < 20) playTone(880, 0.15, 'sine', 0.1);
+  else if (amount < 200) {
+    playTone(880, 0.15, 'sine', 0.1);
+    setTimeout(() => playTone(1100, 0.15, 'sine', 0.1), 100);
+    setTimeout(() => playTone(1320, 0.2, 'sine', 0.1), 200);
+  } else {
+    [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => setTimeout(() => playTone(f, 0.2, 'sine', 0.12), i * 80));
+  }
+}
+function playLose() { playTone(200, 0.3, 'sawtooth', 0.05); }
 
-if "start_notif_ts" in src:
-    print("ALREADY POLISHED!")
-    raise SystemExit(0)
+const SYMBOL_KEYS = Object.keys(SYMBOLS);
+const TOTAL_WEIGHT = SYMBOL_KEYS.reduce((s, k) => s + SYMBOLS[k].weight, 0);
+function randomSymbol() {
+  let r = Math.random() * TOTAL_WEIGHT;
+  for (const k of SYMBOL_KEYS) { r -= SYMBOLS[k].weight; if (r <= 0) return k; }
+  return SYMBOL_KEYS[0];
+}
 
-shutil.copy2(TARGET, BACKUP)
+const reelsEl = document.getElementById('reels');
+const reelEls = [];
+function buildReels() {
+  reelsEl.innerHTML = '';
+  for (let i = 0; i < REELS; i++) {
+    const reel = document.createElement('div'); reel.className = 'reel';
+    const strip = document.createElement('div'); strip.className = 'reel-strip';
+    for (let r = 0; r < ROWS; r++) {
+      const s = document.createElement('div'); s.className = 'symbol';
+      const symId = randomSymbol();
+      s.textContent = SYMBOLS[symId].emoji;
+      if (SYMBOLS[symId].wild) s.classList.add('wild');
+      strip.appendChild(s);
+    }
+    reel.appendChild(strip); reelsEl.appendChild(reel);
+    reelEls.push({ reel, strip });
+  }
+}
 
-replacements = [
-    # ١. نەهێشتنی چاوەڕوانیی ٤٥ چرکە کاتێک Cloudflare چالێنج پیشان نادات
-    (
-        '            if not rb._is_cloudflare(self.sb) and ("cf_clearance" in names or "/info" in cur_url):',
-        '            if not rb._is_cloudflare(self.sb) and ("cf_clearance" in names or "/info" in cur_url or "__VIEWSTATE" in src):',
-    ),
-    # ٢. دانانی سنووری هەوڵەکان (MAX_USB_ATTEMPTS) + ڕێگری لە سپامی نامەی تێلێگرام
-    (
-        '''    if phone is not None:
-        notify(f"⏳ [کڕۆم | {phone.label}] دەستی پێکرد: {name}", reply_markup=_active_kb(job_id))
-    elif not using_proxy:
-        notify(f"⏳ [کڕۆم] دەستی پێکرد: {name}", reply_markup=_active_kb(job_id))
+function generateResult() {
+  grid = [];
+  for (let col = 0; col < REELS; col++) {
+    grid[col] = [];
+    for (let row = 0; row < ROWS; row++) grid[col][row] = randomSymbol();
+  }
+}
 
-    browser_restarts = 0
-    attempt = 0
-    while True:''',
-        '''    now_ts = time.time()
-    with lock:
-        notif_map = state.setdefault("start_notif_ts", {})
-        should_notify = (now_ts - notif_map.get(job_id, 0.0)) > 90
-        if should_notify:
-            notif_map[job_id] = now_ts
-    if should_notify:
-        if phone is not None:
-            notify(f"⏳ [کڕۆم | {phone.label}] دەستی پێکرد: {name}", reply_markup=_active_kb(job_id))
-        elif not using_proxy:
-            notify(f"⏳ [کڕۆم] دەستی پێکرد: {name}", reply_markup=_active_kb(job_id))
+function checkPaylines(betPerLine) {
+  const wins = []; let totalWin = 0;
+  for (let li = 0; li < PAYLINES.length; li++) {
+    const line = PAYLINES[li];
+    const lineSymbols = line.map((row, col) => grid[col][row]);
+    let target = null;
+    for (let i = 0; i < lineSymbols.length; i++) {
+      if (!SYMBOLS[lineSymbols[i]].wild) { target = lineSymbols[i]; break; }
+    }
+    let matchCount = 0;
+    if (target === null) {
+      target = 'seven'; matchCount = 5;
+    } else {
+      for (let i = 0; i < lineSymbols.length; i++) {
+        const s = lineSymbols[i];
+        if (s === target || SYMBOLS[s].wild) matchCount++; else break;
+      }
+    }
+    if (matchCount >= 3) {
+      const sym = SYMBOLS[target];
+      const mult = MULTIPLIERS[matchCount] || 0;
+      const win = sym.base * mult * betPerLine;
+      if (win > 0) { wins.push({ line: li, symbol: target, count: matchCount, amount: win }); totalWin += win; }
+    }
+  }
+  return { wins, totalWin };
+}
 
-    max_attempts = MAX_PROXY_ATTEMPTS if using_proxy else MAX_USB_ATTEMPTS
-    last_err = None
-    cancelled = False
-    browser_restarts = 0
-    attempt = 0
-    while attempt < max_attempts:''',
-    ),
-    # ٣. جیاکردنەوەی هەڵوەشاندنەوەی دەستی لە تەواوبوونی ژمارەی هەوڵەکان
-    (
-        '''        except JobModified:
-            with lock:
-                cur = pending.get(job_id)
-                if not cur or ctrl["cancel_event"].is_set():
-                    break
-                job = dict(cur)
-                name, phone_num = job["name"], job["phone"]
-                with ctrl["lock"]:
-                    ctrl["modify_event"].clear()
-                    ctrl["submitted"] = False
-            notify(f"🔄 دەستکاری جێبەجێ کرا:\\n{name} | {phone_num} | {job['day']}", reply_markup=_active_kb(job_id))
-            continue
+function highlightWins(wins) {
+  clearHighlights();
+  const winCells = new Set();
+  wins.forEach(w => {
+    const line = PAYLINES[w.line];
+    for (let i = 0; i < w.count; i++) winCells.add(`${i}-${line[i]}`);
+  });
+  winCells.forEach(key => {
+    const [col, row] = key.split('-').map(Number);
+    const symbols = reelEls[col].strip.querySelectorAll('.symbol');
+    if (symbols[row]) symbols[row].classList.add('win');
+  });
+}
+function clearHighlights() {
+  reelEls.forEach(re => re.strip.querySelectorAll('.symbol').forEach(s => s.classList.remove('win')));
+}
 
-        except JobCancelled:
-            break''',
-        '''        except JobModified:
-            with lock:
-                cur = pending.get(job_id)
-                if not cur or ctrl["cancel_event"].is_set():
-                    cancelled = True
-                    break
-                job = dict(cur)
-                name, phone_num = job["name"], job["phone"]
-                with ctrl["lock"]:
-                    ctrl["modify_event"].clear()
-                    ctrl["submitted"] = False
-            notify(f"🔄 دەستکاری جێبەجێ کرا:\\n{name} | {phone_num} | {job['day']}", reply_markup=_active_kb(job_id))
-            attempt = 0
-            continue
+function updateDisplay() {
+  document.getElementById('balance').textContent = balance;
+  document.getElementById('betDisplay').textContent = bet;
+  document.getElementById('betValue').textContent = bet;
+  document.getElementById('spinBtn').disabled = spinning;
+  document.getElementById('betMinus').disabled = spinning || bet <= 9;
+  document.getElementById('betPlus').disabled = spinning;
+  localStorage.setItem('slot_balance', balance);
+  localStorage.setItem('slot_bet', bet);
+}
 
-        except JobCancelled:
-            cancelled = True
-            break''',
-    ),
-    (
-        '''        except ServerLoadError as e:
-            if phone is not None:''',
-        '''        except ServerLoadError as e:
-            last_err = e
-            if phone is not None:''',
-    ),
-    (
-        '''    with ctrl["lock"]:
-        requeue_req = ctrl["requeue_requested"]
-    if requeue_req:
-        notify(f"↩️ خرایەوە کۆتایی ڕیز: {name} ({phone_num})", reply_markup=_list_nav_kb())
-    else:
-        notify(f"🗑 ڕاگیرا و سڕایەوە: {name} ({phone_num})", reply_markup=_list_nav_kb())''',
-        '''    with ctrl["lock"]:
-        had_cancel = ctrl["cancel_event"].is_set()
-        requeue_req = ctrl["requeue_requested"]
-    if cancelled or had_cancel:
-        if requeue_req:
-            notify(f"↩️ خرایەوە کۆتایی ڕیز: {name} ({phone_num})", reply_markup=_list_nav_kb())
-        else:
-            notify(f"🗑 ڕاگیرا و سڕایەوە: {name} ({phone_num})", reply_markup=_list_nav_kb())
-        return
-    with lock:
-        failed.append(dict(pending.get(job_id, job)))
-    notify(f"❌ دوای {max_attempts} هەوڵ سەرکەوتوو نەبوو: {name} ({phone_num})\\n{safe(last_err)}", reply_markup=_fail_kb(state["paused"]))''',
-    ),
-    # ٤. زیادکردنی ماوەی پشکنینەوە کاتێک ماڵپەڕ هێشتا دانەخراوە (لە 0.5 بۆ 4 چرکە)
-    (
-        '                time.sleep(0.5 if requeue_not_open else 0.05)',
-        '                time.sleep(4.0 if requeue_not_open else 0.05)',
-    ),
-]
+function showWinPopup(amount) {
+  const popup = document.getElementById('winPopup');
+  popup.textContent = `🎉 +${amount}`;
+  popup.classList.add('show');
+  setTimeout(() => popup.classList.remove('show'), 1800);
+}
 
-for idx, (old, new) in enumerate(replacements, start=1):
-    if old not in src:
-        print(f"ERROR: Block {idx} not found! fast_http_bot.py untouched.")
-        raise SystemExit(1)
-    src = src.replace(old, new, 1)
+async function animateSpin() {
+  if (spinning) return;
+  if (balance < bet) {
+    if (confirm('باڵانسەکەت تەواو بوو! 1000 سکە بۆت زیاد بکرێت؟')) {
+      balance += 1000; updateDisplay();
+    }
+    return;
+  }
+  const betPerLine = bet / LINES;
+  spinning = true;
+  clearHighlights();
+  document.getElementById('lastWin').textContent = '0';
+  balance -= bet;
+  updateDisplay();
+  playSpinSound();
+  generateResult();
+  const spinPromises = [];
+  for (let col = 0; col < REELS; col++) spinPromises.push(animateReel(col));
+  await Promise.all(spinPromises);
+  const { wins, totalWin } = checkPaylines(betPerLine);
+  if (totalWin > 0) {
+    balance += totalWin;
+    highlightWins(wins);
+    document.getElementById('lastWin').textContent = totalWin;
+    playWin(totalWin);
+    showWinPopup(totalWin);
+  } else {
+    playLose();
+  }
+  spinning = false;
+  updateDisplay();
+}
 
-with open(TARGET, "w", encoding="utf-8") as f:
-    f.write(src)
+function animateReel(col) {
+  return new Promise(resolve => {
+    const strip = reelEls[col].strip;
+    const SPIN_ROWS = 20;
+    const totalRows = ROWS + SPIN_ROWS;
+    strip.innerHTML = '';
+    for (let i = 0; i < totalRows; i++) {
+      const s = document.createElement('div'); s.className = 'symbol';
+      s.textContent = SYMBOLS[randomSymbol()].emoji;
+      strip.appendChild(s);
+    }
+    const finalStart = totalRows - ROWS;
+    for (let r = 0; r < ROWS; r++) {
+      const s = strip.children[finalStart + r];
+      const symId = grid[col][r];
+      s.textContent = SYMBOLS[symId].emoji;
+      if (SYMBOLS[symId].wild) s.classList.add('wild');
+    }
+    strip.style.transform = 'translateY(0px)';
+    const startY = 0;
+    const endY = -(finalStart) * SYMBOL_HEIGHT;
+    const duration = SPIN_DURATION + col * 200;
+    const startTime = performance.now();
+    function step(now) {
+      const elapsed = now - startTime;
+      const t = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const y = startY + (endY - startY) * eased;
+      strip.style.transform = `translateY(${y}px)`;
+      if (t < 1) requestAnimationFrame(step);
+      else { strip.style.transform = `translateY(${endY}px)`; playReelStop(); resolve(); }
+    }
+    requestAnimationFrame(step);
+  });
+}
 
-try:
-    py_compile.compile(TARGET, doraise=True)
-    print("SUCCESS: All 3 final fixes applied & compiled OK!")
-except Exception as e:
-    shutil.copy2(BACKUP, TARGET)
-    print(f"COMPILE ERROR (restored backup): {e}")
-    raise SystemExit(1)
+document.getElementById('spinBtn').addEventListener('click', () => { initAudio(); animateSpin(); });
+document.getElementById('betMinus').addEventListener('click', () => {
+  if (spinning) return;
+  bet = Math.max(9, bet - 9); updateDisplay();
+});
+document.getElementById('betPlus').addEventListener('click', () => {
+  if (spinning) return;
+  const maxBet = Math.max(9, Math.floor(balance / 9) * 9);
+  bet = Math.min(maxBet, bet + 9); updateDisplay();
+});
+
+function buildPaytable() {
+  const list = document.getElementById('paytableList');
+  list.innerHTML = '';
+  const order = ['seven', 'diamond', 'bell', 'grapes', 'melon', 'lemon', 'orange', 'cherry', 'star', 'coin'];
+  order.forEach(key => {
+    const s = SYMBOLS[key];
+    const row = document.createElement('div'); row.className = 'paytable-row';
+    row.innerHTML = `<span style="font-size:24px">${s.emoji}</span><span>${s.name}</span><span style="color:#ffd700">×${s.base} / ×${s.base*4} / ×${s.base*20}</span>`;
+    list.appendChild(row);
+  });
+  const wr = document.createElement('div'); wr.className = 'paytable-row';
+  wr.innerHTML = `<span style="font-size:24px">🃏</span><span>وایڵد (جێگرەوە)</span><span style="color:#ffd700">جێگرەوەی هەموو</span>`;
+  list.appendChild(wr);
+}
+document.getElementById('paytableBtn').addEventListener('click', () => {
+  buildPaytable();
+  document.getElementById('paytableModal').classList.add('show');
+});
+document.getElementById('closePaytable').addEventListener('click', () => {
+  document.getElementById('paytableModal').classList.remove('show');
+});
+
+buildReels();
+if (bet % 9 !== 0) bet = 9;
+updateDisplay();
+</script>
+</body>
+</html>
