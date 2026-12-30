@@ -1,0 +1,136 @@
+import py_compile
+import shutil
+
+TARGET = "fast_http_bot.py"
+BACKUP = "fast_http_bot_before_polish.py"
+
+with open(TARGET, "r", encoding="utf-8-sig") as f:
+    src = f.read()
+
+if "start_notif_ts" in src:
+    print("ALREADY POLISHED!")
+    raise SystemExit(0)
+
+shutil.copy2(TARGET, BACKUP)
+
+replacements = [
+    # ١. نەهێشتنی چاوەڕوانیی ٤٥ چرکە کاتێک Cloudflare چالێنج پیشان نادات
+    (
+        '            if not rb._is_cloudflare(self.sb) and ("cf_clearance" in names or "/info" in cur_url):',
+        '            if not rb._is_cloudflare(self.sb) and ("cf_clearance" in names or "/info" in cur_url or "__VIEWSTATE" in src):',
+    ),
+    # ٢. دانانی سنووری هەوڵەکان (MAX_USB_ATTEMPTS) + ڕێگری لە سپامی نامەی تێلێگرام
+    (
+        '''    if phone is not None:
+        notify(f"⏳ [کڕۆم | {phone.label}] دەستی پێکرد: {name}", reply_markup=_active_kb(job_id))
+    elif not using_proxy:
+        notify(f"⏳ [کڕۆم] دەستی پێکرد: {name}", reply_markup=_active_kb(job_id))
+
+    browser_restarts = 0
+    attempt = 0
+    while True:''',
+        '''    now_ts = time.time()
+    with lock:
+        notif_map = state.setdefault("start_notif_ts", {})
+        should_notify = (now_ts - notif_map.get(job_id, 0.0)) > 90
+        if should_notify:
+            notif_map[job_id] = now_ts
+    if should_notify:
+        if phone is not None:
+            notify(f"⏳ [کڕۆم | {phone.label}] دەستی پێکرد: {name}", reply_markup=_active_kb(job_id))
+        elif not using_proxy:
+            notify(f"⏳ [کڕۆم] دەستی پێکرد: {name}", reply_markup=_active_kb(job_id))
+
+    max_attempts = MAX_PROXY_ATTEMPTS if using_proxy else MAX_USB_ATTEMPTS
+    last_err = None
+    cancelled = False
+    browser_restarts = 0
+    attempt = 0
+    while attempt < max_attempts:''',
+    ),
+    # ٣. جیاکردنەوەی هەڵوەشاندنەوەی دەستی لە تەواوبوونی ژمارەی هەوڵەکان
+    (
+        '''        except JobModified:
+            with lock:
+                cur = pending.get(job_id)
+                if not cur or ctrl["cancel_event"].is_set():
+                    break
+                job = dict(cur)
+                name, phone_num = job["name"], job["phone"]
+                with ctrl["lock"]:
+                    ctrl["modify_event"].clear()
+                    ctrl["submitted"] = False
+            notify(f"🔄 دەستکاری جێبەجێ کرا:\\n{name} | {phone_num} | {job['day']}", reply_markup=_active_kb(job_id))
+            continue
+
+        except JobCancelled:
+            break''',
+        '''        except JobModified:
+            with lock:
+                cur = pending.get(job_id)
+                if not cur or ctrl["cancel_event"].is_set():
+                    cancelled = True
+                    break
+                job = dict(cur)
+                name, phone_num = job["name"], job["phone"]
+                with ctrl["lock"]:
+                    ctrl["modify_event"].clear()
+                    ctrl["submitted"] = False
+            notify(f"🔄 دەستکاری جێبەجێ کرا:\\n{name} | {phone_num} | {job['day']}", reply_markup=_active_kb(job_id))
+            attempt = 0
+            continue
+
+        except JobCancelled:
+            cancelled = True
+            break''',
+    ),
+    (
+        '''        except ServerLoadError as e:
+            if phone is not None:''',
+        '''        except ServerLoadError as e:
+            last_err = e
+            if phone is not None:''',
+    ),
+    (
+        '''    with ctrl["lock"]:
+        requeue_req = ctrl["requeue_requested"]
+    if requeue_req:
+        notify(f"↩️ خرایەوە کۆتایی ڕیز: {name} ({phone_num})", reply_markup=_list_nav_kb())
+    else:
+        notify(f"🗑 ڕاگیرا و سڕایەوە: {name} ({phone_num})", reply_markup=_list_nav_kb())''',
+        '''    with ctrl["lock"]:
+        had_cancel = ctrl["cancel_event"].is_set()
+        requeue_req = ctrl["requeue_requested"]
+    if cancelled or had_cancel:
+        if requeue_req:
+            notify(f"↩️ خرایەوە کۆتایی ڕیز: {name} ({phone_num})", reply_markup=_list_nav_kb())
+        else:
+            notify(f"🗑 ڕاگیرا و سڕایەوە: {name} ({phone_num})", reply_markup=_list_nav_kb())
+        return
+    with lock:
+        failed.append(dict(pending.get(job_id, job)))
+    notify(f"❌ دوای {max_attempts} هەوڵ سەرکەوتوو نەبوو: {name} ({phone_num})\\n{safe(last_err)}", reply_markup=_fail_kb(state["paused"]))''',
+    ),
+    # ٤. زیادکردنی ماوەی پشکنینەوە کاتێک ماڵپەڕ هێشتا دانەخراوە (لە 0.5 بۆ 4 چرکە)
+    (
+        '                time.sleep(0.5 if requeue_not_open else 0.05)',
+        '                time.sleep(4.0 if requeue_not_open else 0.05)',
+    ),
+]
+
+for idx, (old, new) in enumerate(replacements, start=1):
+    if old not in src:
+        print(f"ERROR: Block {idx} not found! fast_http_bot.py untouched.")
+        raise SystemExit(1)
+    src = src.replace(old, new, 1)
+
+with open(TARGET, "w", encoding="utf-8") as f:
+    f.write(src)
+
+try:
+    py_compile.compile(TARGET, doraise=True)
+    print("SUCCESS: All 3 final fixes applied & compiled OK!")
+except Exception as e:
+    shutil.copy2(BACKUP, TARGET)
+    print(f"COMPILE ERROR (restored backup): {e}")
+    raise SystemExit(1)
