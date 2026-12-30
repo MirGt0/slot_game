@@ -342,7 +342,7 @@ function updateDisplay() {
   document.getElementById('betDisplay').textContent = bet;
   document.getElementById('betValue').textContent = bet;
   document.getElementById('spinBtn').disabled = spinning;
-  document.getElementById('betMinus').disabled = spinning || bet <= 9;
+  document.getElementById('betMinus').disabled = spinning || bet <= 100000;
   document.getElementById('betPlus').disabled = spinning;
   localStorage.setItem('slot_balance', balance);
   localStorage.setItem('slot_bet', bet);
@@ -358,8 +358,8 @@ function showWinPopup(amount) {
 async function animateSpin() {
   if (spinning) return;
   if (balance < bet) {
-    if (confirm('باڵانسەکەت تەواو بوو! 10000 سکە بۆت زیاد بکرێت؟')) {
-      balance += 10000; updateDisplay();
+    if (confirm('باڵانسەکەت تەواو بوو! 1000000 سکە بۆت زیاد بکرێت؟')) {
+      balance += 1000000; updateDisplay();
     }
     return;
   }
